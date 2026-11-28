@@ -8,7 +8,7 @@
 // running the loop, paints it twice and sets window.__shotReady for a screenshot.
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_CAUGHT, EVENT_CORN, EVENT_DASH, EVENT_ESCAPED, EVENT_FOG, EVENT_HIT, EVENT_STAGE } from './world.js';
+import { createWorld, EVENT_CAUGHT, EVENT_CORN, EVENT_ESCAPED, EVENT_HIT, EVENT_STAGE } from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
@@ -107,8 +107,6 @@ function runGame() {
     if (events & EVENT_STAGE) sounds.stage();
     if (events & EVENT_CORN) sounds.corn();
     if (events & EVENT_HIT) sounds.hit();
-    if (events & EVENT_DASH) announce('Dash!');
-    if (events & EVENT_FOG) announce('Flour everywhere. You cannot see.');
     if (events & (EVENT_CAUGHT | EVENT_ESCAPED)) {
       sounds.end(events & EVENT_ESCAPED);
       endGame(Boolean(events & EVENT_ESCAPED));

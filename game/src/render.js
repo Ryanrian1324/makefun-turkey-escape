@@ -25,7 +25,9 @@ function cachedLabel(prefix) {
 
 export function createRenderer(canvas) {
   const context = canvas.getContext('2d');
-  const view = { scale: 1, x: 0, y: 0 };
+  // Cover-fit: the scale fills the window in BOTH axes, so no letterbox, pillarbox or black
+  // edge ever shows; the overflow bleeds past the logical field's top and bottom instead.
+  const view = { scale: 1, x: 0, y: 0, overY: 0 };
   const scoreLabel = cachedLabel('Score ');
   const meterLabel = cachedLabel('m');
   const featherText = cachedLabel('');
@@ -39,9 +41,11 @@ export function createRenderer(canvas) {
     const height = Math.round(window.innerHeight * ratio);
     canvas.width = width;
     canvas.height = height;
-    view.scale = Math.min(width / FIELD.width, height / FIELD.height);
+    // Cover: the larger ratio wins, so every edge pixel is game art; the bleed is centred.
+    view.scale = Math.max(width / FIELD.width, height / FIELD.height);
+    view.overY = Math.max(0, height / view.scale - FIELD.height);
     view.x = (width - FIELD.width * view.scale) / 2;
-    view.y = (height - FIELD.height * view.scale) / 2;
+    view.y = -view.overY * view.scale / 2;
   }
 
   const fonts = new Map();
