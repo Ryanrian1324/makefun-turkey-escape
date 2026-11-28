@@ -16,8 +16,8 @@ export const PLAYER = {
   standHeight: 52,
   slideHeight: 26,
   speed: 330,
-  jumpVelocity: -780,
-  gravity: 2200,
+  jumpVelocity: -820,
+  gravity: 2050,
   maxSlideSeconds: 0.7,
   feathers: 3,
   stumbleSeconds: 0.55,
@@ -31,63 +31,69 @@ export const FARMER = {
   gapCaught: 60,
   chaseRate: 2.4,
   chaseRatePerStage: 2,
-  stumbleGapLoss: 110,
+  stumbleGapLoss: 130,
   recoverRate: 26,
 };
 
-/** Two stages: the farmyard, then the kitchen. `untilMeters` is where the next one begins. */
+// Two stages: the farmyard teaches jump, then slide, then both; the kitchen mixes everything.
+// The whole escape is one 45-60 second run: 460 metres at 8.25 metres a second is about 56 s.
 export const STAGES = [
-  { name: 'The Farmyard', untilMeters: 600 },
-  { name: 'The Kitchen', untilMeters: 1200 },
+  { name: 'The Farmyard', untilMeters: 230 },
+  { name: 'The Kitchen', untilMeters: 460 },
 ];
-export const GOAL_METERS = 1200;
+export const GOAL_METERS = 460;
 export const METERS_PER_PIXEL = 1 / 40;
 
-export const OVEN = { width: 88, height: 72 };
-/** A carving knife hanging from a hook: its bottom sits just above a sliding turkey's back. */
-export const KNIFE = { width: 30, height: 46, bottomClearance: 32 };
+export const OVEN = { width: 88, height: 72, hitInsetX: 16, hitTrimTop: 12 };
+/** A carving knife hanging from a hook: its tip sits 6 px below a running turkey's head, so a
+ * runner is hit and a slider (26 px tall) clears it by 14 px. */
+export const KNIFE = { width: 30, height: 46, headGap: 40 };
 export const PUDDLE = { width: 110, height: 18, slowFactor: 0.45 };
 export const CORN = { size: 26, points: 25 };
 
 /** How many world objects can exist at once; the pool is allocated once, at boot. */
 export const POOL_SIZE = 96;
 
-/** Spawning: the gap between hazards, in world pixels, and how much corn appears. */
+// Spawning: the gap between hazards, in world pixels, and how much corn appears. The first two
+// hazards are taught, not rolled: an oven to jump, then a knife to slide under, so the run
+// teaches jump and slide one at a time before the kitchen mixes them.
 export const SPAWN = {
-  minGap: 330,
-  maxGap: 540,
-  kitchenGapScale: 0.82,
+  minGap: 380,
+  maxGap: 560,
+  kitchenGapScale: 0.8,
   cornChance: 0.62,
   cornArc: 3,
+  taughtHazardCount: 2,
 };
 
 export const SCORE_PER_METER = 1;
 
-/** Colours for the farmyard and the kitchen stages, one autumn palette each. */
+/** Colours for the farmyard and the kitchen stages, one storybook palette each: a golden late
+ * afternoon outside, a dark blue-green kitchen lit by orange oven glow. */
 export const THEMES = [
   {
     name: 'farmyard',
-    sky: '#f2b04a',
-    skyTop: '#f7cf7e',
-    far: '#c97f3e',
-    mid: '#a35a2c',
-    ground: '#7d8f3f',
-    groundDark: '#66742f',
-    prop: '#8c4620',
-    propRoof: '#5e2f16',
+    sky: '#f0a84e',
+    skyTop: '#ffd98a',
+    far: '#d98a3f',
+    mid: '#b5652f',
+    ground: '#8a9a46',
+    groundDark: '#74823a',
+    prop: '#9c5a28',
+    propRoof: '#6e3c1c',
     panel: '#402518',
   },
   {
     name: 'kitchen',
-    sky: '#4a2a24',
-    skyTop: '#5e352c',
-    far: '#33201c',
-    mid: '#2a1815',
-    ground: '#6e4a3a',
-    groundDark: '#573a2e',
-    prop: '#3d2822',
-    propRoof: '#241713',
-    panel: '#2c1712',
+    sky: '#16302c',
+    skyTop: '#0d211f',
+    far: '#12322f',
+    mid: '#0c2623',
+    ground: '#1d3d38',
+    groundDark: '#163029',
+    prop: '#14302b',
+    propRoof: '#091b18',
+    panel: '#0c211e',
   },
 ];
 
@@ -115,10 +121,16 @@ export const PALETTE = {
   corn: '#f2c94c',
   feather: '#e8a33c',
   featherLost: '#5a4636',
+  panel: '#402518',
+  door: '#7a4a26',
+  doorGlow: '#ffd98a',
   danger: '#e5534b',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+/** The exit door stands this many world pixels past the goal line (mirrors world.js export). */
+export const DOOR_OFFSET = 220;
 
 /** Where the best score is kept between visits (this browser only). */
 export const BEST_KEY = 'turkeysday-runaway.best';

@@ -8,7 +8,8 @@ Turkeysday Runaway: an original Thanksgiving chase-runner built by an AI agent f
 "Make the best turkey escape game" bounty ($250 in USDC). The turkey bolts from the farmer's
 pitchfork, jumps the glowing ovens, slides under the hanging carving knives, splashes through
 gravy puddles and grabs corn arcs to keep the farmer at bay. Three feathers are the lives; the
-farmyard gives way to the dark kitchen halfway; reach 1200 m to escape the table for good.
+farmyard gives way to the dark kitchen halfway; reach the exit door past the 460 m line to
+escape the table for good. One run is 45-60 seconds.
 Desktop Chrome, keyboard and mouse, no network request: every asset is drawn or generated in code.
 
 ## Run it

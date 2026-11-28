@@ -1,17 +1,15 @@
 // Drawing only: the world's state and the current screen in, pixels out. The 1280x720 playfield
 // is scaled to fit the window and centred, the margin filled with the backdrop colour. Flat
-// shapes, canvas text for the HUD and panels; parallax farm and kitchen backdrops scroll with
-// the camera. Text that holds a number is rebuilt only when the number changes, so a frame
-// allocates nothing.
-import { FARMER, FIELD, FONT, GOAL_METERS, METERS_PER_PIXEL, PALETTE, STAGES, THEMES, TURKEY_SCREEN_X } from './config.js';
+// storybook shapes, canvas text for the HUD and panels; parallax farm and kitchen backdrops
+// scroll with the camera. Text that holds a number is rebuilt only when the number changes, so
+// a frame allocates nothing.
+import { DOOR_OFFSET, FARMER, FIELD, FONT, GOAL_METERS, METERS_PER_PIXEL, PALETTE, STAGES, THEMES, TURKEY_SCREEN_X } from './config.js';
 import { KIND_CORN, KIND_KNIFE, KIND_OVEN, KIND_PUDDLE } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
-
-const PANEL = { width: 640, top: 134, line: 34, bottom: 70 };
 
 function cachedLabel(prefix) {
   let value = -1;
@@ -63,6 +61,20 @@ export function createRenderer(canvas) {
     context.fillStyle = gradient;
     context.fillRect(0, 0, FIELD.width, FIELD.height);
 
+    // A warm afternoon sun in the farmyard, a dim lamp in the kitchen.
+    const kitchen = theme.name === 'kitchen';
+    if (!kitchen) {
+      context.fillStyle = 'rgba(255,240,200,0.85)';
+      context.beginPath();
+      context.arc(FIELD.width - 180, 120, 64, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      context.fillStyle = 'rgba(255,157,74,0.25)';
+      context.beginPath();
+      context.arc(FIELD.width / 2, 90, 90, 0, Math.PI * 2);
+      context.fill();
+    }
+
     // Far hills / cabinets (parallax 0.2).
     context.fillStyle = theme.far;
     for (let index = -1; index < 6; index += 1) {
@@ -73,7 +85,6 @@ export function createRenderer(canvas) {
       context.fill();
     }
     // Mid props: barns and roofs in the farmyard, counters and shelf stacks in the kitchen (parallax 0.5).
-    const kitchen = theme.name === 'kitchen';
     context.fillStyle = theme.mid;
     for (let index = -1; index < 8; index += 1) {
       const baseX = ((index * 300 - camera * 0.5) % 2400 + 2400) % 2400 - 300;
@@ -92,7 +103,8 @@ export function createRenderer(canvas) {
         context.beginPath();
         context.moveTo(baseX - 12, groundTop - height);
         context.lineTo(baseX + 95, groundTop - height - 46);
-        context.lineTo(baseX + 202, groundTop - height);
+        context.lineTo(baseX + 202, groundTop);
+        context.closePath();
         context.fill();
       }
       context.fillStyle = theme.mid;
@@ -103,16 +115,30 @@ export function createRenderer(canvas) {
     context.fillStyle = theme.groundDark;
     const dashOffset = -(camera % 64);
     for (let x = dashOffset; x < FIELD.width; x += 64) context.fillRect(x, groundTop, 32, FIELD.height - groundTop);
-    // Stage marker flags on the ground every 300 world pixels.
-    context.fillStyle = PALETTE.corn;
-    for (let marker = 0; marker <= GOAL_METERS / METERS_PER_PIXEL; marker += 300) {
-      const x = marker - camera;
-      if (x > -20 && x < FIELD.width + 20) context.fillRect(x, groundTop - 56, 6, 56);
-    }
-    return distance;
   }
 
-  /** The turkey: a flat brown body under a fan of three tail colours, running legs, a head and a red wattle. */
+  /** The exit door, standing at the end of the run — the escape is real only once past it. */
+  function drawDoor(camera, state) {
+    const groundTop = FIELD.groundY - 14;
+    const x = state.doorX - camera;
+    if (x > FIELD.width + 140 || x + 90 < -140) return;
+    const height = 170;
+    const top = groundTop - height;
+    // Glow of freedom beyond the door frame.
+    context.fillStyle = PALETTE.doorGlow;
+    context.fillRect(x - 26, top - 8, 142, height + 8);
+    context.fillStyle = PALETTE.door;
+    context.fillRect(x, top, 90, height);
+    context.fillStyle = PALETTE.doorGlow;
+    context.fillRect(x + 14, top + 16, 62, height - 16);
+    context.fillStyle = PALETTE.door;
+    context.fillRect(x + 22, top + 26, 46, height - 26);
+    context.fillStyle = PALETTE.feather;
+    context.fillRect(x + 62, top + 92, 8, 8);
+  }
+
+  /** The turkey: a flat brown body under a fan of three tail colours, running legs, a head and a
+   * red wattle. Reads at small sizes: the fan tail, the forward head, the scissoring legs. */
   function drawTurkey(player, elapsed) {
     const base = player.y + player.height;
     const cx = player.x + player.width / 2;
@@ -129,6 +155,9 @@ export function createRenderer(canvas) {
     // Head and neck reach forward; a slide lowers the whole body already.
     context.fillStyle = PALETTE.head;
     context.fillRect(cx + 12, base - player.height - 8, 16, 22);
+    // Eye, so the face reads.
+    context.fillStyle = PALETTE.backdrop;
+    context.fillRect(cx + 22, base - player.height - 2, 4, 4);
     context.fillStyle = PALETTE.beak;
     context.fillRect(cx + 26, base - player.height + 2, 9, 6);
     context.fillStyle = PALETTE.wattle;
@@ -149,6 +178,7 @@ export function createRenderer(canvas) {
   function drawFarmer(farmer) {
     const groundTop = FIELD.groundY - 14;
     const x = TURKEY_SCREEN_X - farmer.gap;
+    if (x + 90 < -40) return;
     const reach = farmer.gap < FARMER.gapCaught + 90;
     const bodyTop = groundTop - 86;
     context.fillStyle = PALETTE.farmerOveralls;
@@ -222,6 +252,7 @@ export function createRenderer(canvas) {
     const theme = THEMES[state.stage];
     const camera = state.distance - TURKEY_SCREEN_X;
     drawBackdrop(camera, theme, state.metersRun);
+    drawDoor(camera, state);
     const items = state.items;
     for (let index = 0; index < items.length; index += 1) {
       if (items[index].active) drawItem(items[index], camera);
@@ -233,17 +264,26 @@ export function createRenderer(canvas) {
 
   function drawHud(state) {
     context.fillStyle = 'rgba(22,12,8,0.55)';
-    context.fillRect(0, 0, FIELD.width, 88);
+    context.fillRect(0, 0, FIELD.width, 92);
     context.textBaseline = 'top';
-    text(scoreLabel(state.score), 24, 20, 28, PALETTE.text, 'left');
-    text(meterLabel(Math.floor(state.metersRun)), FIELD.width / 2, 20, 28, PALETTE.text, 'center');
-    text(STAGES[state.stage].name, FIELD.width / 2, 56, 19, PALETTE.feather, 'center');
-    // Feathers as lives, drawn from the right edge.
-    const featherY = 26;
+    text(scoreLabel(state.score), 24, 18, 28, PALETTE.text, 'left');
+    // Progress to the exit door, a thin rail with the turkey's position on it.
+    const railX = FIELD.width / 2 - 150;
+    const railWidth = 300;
+    context.fillStyle = 'rgba(255,243,223,0.35)';
+    context.fillRect(railX, 30, railWidth, 6);
+    const progress = Math.min(1, state.distance / state.doorX);
+    context.fillStyle = PALETTE.corn;
+    context.fillRect(railX, 30, railWidth * progress, 6);
+    context.fillStyle = PALETTE.text;
+    context.fillRect(railX + railWidth * progress - 3, 26, 6, 14);
+    text(`${Math.floor(progress * 100)}% to the door`, FIELD.width / 2, 50, 18, PALETTE.muted, 'center');
+    text(STAGES[state.stage].name, 24, 54, 19, PALETTE.feather, 'left');
+    // Feathers as lives, three icons at the right edge.
     for (let index = 0; index < 3; index += 1) {
       context.fillStyle = index < state.turkey.feathers ? PALETTE.feather : PALETTE.featherLost;
       context.beginPath();
-      context.ellipse(FIELD.width - 60 - index * 34, featherY, 9, 20, 0.5, 0, Math.PI * 2);
+      context.ellipse(FIELD.width - 60 - index * 34, 34, 9, 20, 0.5, 0, Math.PI * 2);
       context.fill();
     }
     // Danger flash when the farmer is near.
@@ -255,24 +295,63 @@ export function createRenderer(canvas) {
     }
   }
 
+  /** The title: no panel — a storybook composition of the title, the turkey and one Play button. */
+  function drawTitle(best) {
+    context.textBaseline = 'alphabetic';
+    const groundTop = FIELD.groundY - 14;
+    // Sun and warm wash are already behind; a big dusk sun for the cover.
+    context.fillStyle = 'rgba(255,236,190,0.9)';
+    context.beginPath();
+    context.arc(FIELD.width - 200, 150, 90, 0, Math.PI * 2);
+    context.fill();
+    context.save();
+    context.textAlign = 'center';
+    context.shadowColor = 'rgba(74,38,12,0.85)';
+    context.shadowBlur = 10;
+    context.shadowOffsetX = 4;
+    context.shadowOffsetY = 5;
+    text('TURKEYSDAY', FIELD.width / 2 - 20, 170, 88, PALETTE.text, 'center');
+    text('RUNAWAY', FIELD.width / 2 - 20, 262, 88, PALETTE.corn, 'center');
+    context.restore();
+    context.shadowColor = 'transparent';
+    context.shadowBlur = 0;
+    context.shadowOffsetX = 0;
+    context.shadowOffsetY = 0;
+    text('The farmer wants you on the table. Run.', FIELD.width / 2 - 20, 366, 24, PALETTE.panel, 'center');
+    // One Play button.
+    const buttonWidth = 240;
+    const buttonHeight = 66;
+    const bx = FIELD.width / 2 - 20 - buttonWidth / 2;
+    const by = 430;
+    context.fillStyle = PALETTE.panel;
+    context.fillRect(bx, by, buttonWidth, buttonHeight);
+    context.fillStyle = PALETTE.corn;
+    context.fillRect(bx + 6, by + 6, buttonWidth - 12, buttonHeight - 12);
+    text('PLAY', FIELD.width / 2 - 20, by + buttonHeight / 2 + 14, 34, PALETTE.panel, 'center');
+    text('Jump: Space or click — Slide: Shift or S', FIELD.width / 2 - 20, by + 110, 21, PALETTE.muted, 'center');
+    if (best > 0) text(bestLabel(best), FIELD.width / 2 - 20, by + 146, 20, PALETTE.muted, 'center');
+    // The turkey posing right of the title, tail fanned.
+    drawTurkey({ x: 900, y: groundTop - 96, width: 150, height: 96, invulnerable: 1 }, 0.4);
+  }
+
   function drawPanel(title, lines, prompt) {
-    const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
-    const x = (FIELD.width - PANEL.width) / 2;
+    const height = 150 + lines.length * 34 + 70;
+    const width = 640;
+    const x = (FIELD.width - width) / 2;
     const y = (FIELD.height - height) / 2;
     context.fillStyle = 'rgba(30,16,10,0.92)';
-    context.fillRect(x, y, PANEL.width, height);
+    context.fillRect(x, y, width, height);
     context.strokeStyle = PALETTE.corn;
     context.lineWidth = 3;
-    context.strokeRect(x + 6, y + 6, PANEL.width - 12, height - 12);
+    context.strokeRect(x + 6, y + 6, width - 12, height - 12);
     context.textBaseline = 'alphabetic';
-    text(title, FIELD.width / 2, y + 82, 46, PALETTE.text, 'center');
+    text(title, FIELD.width / 2, y + 92, 46, PALETTE.text, 'center');
     for (let index = 0; index < lines.length; index += 1) {
-      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 21, PALETTE.muted, 'center');
+      text(lines[index], FIELD.width / 2, y + 150 + index * 34, 21, PALETTE.muted, 'center');
     }
     text(prompt, FIELD.width / 2, y + height - 40, 23, PALETTE.corn, 'center');
   }
 
-  const TITLE_LINES = ['The farmer wants you on the table.', 'Jump with Space or click. Slide with Shift or S.', ''];
   const PAUSED_LINES = ['The farmer will wait for you.'];
   const OVER_LINES = ['', ''];
 
@@ -283,18 +362,19 @@ export function createRenderer(canvas) {
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     drawField(state);
+    context.textBaseline = 'alphabetic';
     if (screen === SCREEN_TITLE) {
-      TITLE_LINES[2] = bestLabel(best);
-      drawPanel('Turkeysday Runaway', TITLE_LINES, 'Press Space or click to run');
+      drawTitle(best);
       return;
     }
     drawHud(state);
+    context.textBaseline = 'alphabetic';
     if (screen === SCREEN_PAUSED) drawPanel('Paused', PAUSED_LINES, 'Press P to resume');
     else if (screen === SCREEN_OVER) {
       OVER_LINES[0] = finalLabel(state.score);
       OVER_LINES[1] = bestLabel(best);
-      const caught = state.turkey.feathers === 0 || state.farmer.gap <= FARMER.gapCaught;
-      drawPanel(caught ? 'On the Table' : 'Free at Last!', OVER_LINES, 'Press Space or click to run again');
+      const caught = !state.won && (state.turkey.feathers === 0 || state.farmer.gap <= FARMER.gapCaught);
+      drawPanel(caught ? 'On the Table' : 'Free at Last!', OVER_LINES, caught ? 'Press Space or click to run again' : 'Press Space or click to escape again');
     }
   }
 

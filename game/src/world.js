@@ -1,7 +1,12 @@
 // The game's rules and state, with no drawing and no browser in it. The turkey runs right at a
-// fixed screen position while the camera scrolls; the farmer chases from behind and closes the gap.
-// step() advances one fixed step and returns what happened as bit flags, so the caller can react
-// without the world knowing about screens or sound. Nothing here allocates after createWorld.
+// fixed screen position while the camera scrolls; the farmer chases from behind and closes the
+// gap. step() advances one fixed step and returns what happened as bit flags, so the caller can
+// react without the world knowing about screens or sound. Nothing here allocates after createWorld.
+//
+// Coordinates: obstacles live in WORLD coordinates (x = metres of ground travelled); the turkey
+// is drawn at a fixed screen position. Every collision test converts the turkey's box into world
+// coordinates first, so both sides of the test are in the same space. The camera converts world
+// x to screen x only at draw time (render.js).
 import {
   CORN, FARMER, FIELD, GOAL_METERS, KNIFE, METERS_PER_PIXEL, OVEN, PLAYER,
   PUDDLE, POOL_SIZE, SCORE_PER_METER, SPAWN, STAGES, STEP, TURKEY_SCREEN_X,
@@ -17,15 +22,19 @@ export const EVENT_CORN = 2;
 export const EVENT_CAUGHT = 4;
 export const EVENT_ESCAPED = 8;
 export const EVENT_STAGE = 16;
+export const EVENT_DOOR = 32;
 
-/** Vertical span an object occupies, for jump and slide collisions. */
-function spans(item, turkey) {
-  return turkey.x < item.x + item.width && turkey.x + turkey.width > item.x
-    && turkey.y + turkey.height > item.y && turkey.y < item.y + item.height;
+/** The exit door stands 220 world pixels past the goal line, at the end of the run. */
+export const DOOR_OFFSET = 220;
+
+/** Vertical span overlap between two boxes, both already in the same coordinate space. */
+function overlaps(ax, aw, ay, ah, bx, bw, by, bh) {
+  return ax < bx + bw && ax + aw > bx && ay + ah > by && ay < by + bh;
 }
 
 export function createWorld(random) {
   const turkey = {
+    // x is the turkey's SCREEN x (fixed); worldX() adds the camera, so every collision uses it.
     x: TURKEY_SCREEN_X, y: 0, width: PLAYER.width, height: PLAYER.standHeight,
     velocity: 0, onGround: true, sliding: false, slideTimer: 0,
     feathers: PLAYER.feathers, stumble: 0, invulnerable: 0,
@@ -37,9 +46,13 @@ export function createWorld(random) {
   }
   const state = {
     turkey, farmer, items, distance: 0, score: 0, stage: 0, metersRun: 0,
-    cornTimer: 0, spawnGap: SPAWN.maxGap, nextSpawnX: SPAWN.maxGap,
-    cornChain: 0, elapsed: 0,
+    cornTimer: 0, spawnGap: SPAWN.minGap, nextSpawnX: SPAWN.minGap, taught: 0,
+    cornChain: 0, elapsed: 0, doorX: 0, doorReached: false, won: false,
   };
+
+  function groundTop() {
+    return FIELD.groundY - 14;
+  }
 
   function reset() {
     turkey.y = groundTop() - turkey.height;
@@ -57,14 +70,14 @@ export function createWorld(random) {
     state.score = 0;
     state.stage = 0;
     state.metersRun = 0;
-    state.spawnGap = SPAWN.maxGap;
-    state.nextSpawnX = SPAWN.maxGap;
+    state.spawnGap = SPAWN.minGap;
+    state.nextSpawnX = SPAWN.minGap;
+    state.taught = 0;
     state.cornChain = 0;
     state.elapsed = 0;
-  }
-
-  function groundTop() {
-    return FIELD.groundY - 14;
+    state.doorX = GOAL_METERS / METERS_PER_PIXEL + DOOR_OFFSET;
+    state.doorReached = false;
+    state.won = false;
   }
 
   function freeItem() {
@@ -72,7 +85,17 @@ export function createWorld(random) {
     return null;
   }
 
-  /** World x the camera has reached, minus the turkey's fixed screen position. */
+  /** The turkey's box in world coordinates — the same space every obstacle is placed in. */
+  function turkeyWorldBox() {
+    return {
+      x: turkey.x + (state.distance - TURKEY_SCREEN_X),
+      y: turkey.y,
+      width: turkey.width,
+      height: turkey.height,
+    };
+  }
+
+  /** The camera's world x: world x minus this is a screen x. */
   function cameraX() {
     return state.distance - TURKEY_SCREEN_X;
   }
@@ -90,7 +113,9 @@ export function createWorld(random) {
     } else if (kind === KIND_KNIFE) {
       item.width = KNIFE.width;
       item.height = KNIFE.height;
-      item.y = groundTop() - KNIFE.bottomClearance - KNIFE.height - PLAYER.slideHeight;
+      // The tip hangs KNIFE.headGap px below the runner's head top, so a running turkey is
+      // struck and a sliding one (52 - 26 = 26 px shorter) passes 14 px under the tip.
+      item.y = groundTop() - PLAYER.standHeight - KNIFE.headGap;
     } else if (kind === KIND_PUDDLE) {
       item.width = PUDDLE.width;
       item.height = PUDDLE.height;
@@ -112,6 +137,7 @@ export function createWorld(random) {
     state.elapsed += STEP;
     if (turkey.stumble > 0) {
       turkey.stumble = Math.max(0, turkey.stumble - STEP);
+      // After slipping, the farmer has gained: he is visibly right behind for a moment.
       if (turkey.stumble === 0 && farmer.gap > FARMER.gapCaught + 40) farmer.gap = Math.max(farmer.gap, FARMER.gapCaught + 60);
     }
     if (turkey.invulnerable > 0) turkey.invulnerable = Math.max(0, turkey.invulnerable - STEP);
@@ -169,22 +195,31 @@ export function createWorld(random) {
       return events;
     }
 
-    // Spawning ahead of the camera.
+    // Spawning ahead of the camera. The run's first two hazards are taught in order: an oven
+    // (jump), then a knife (slide). After them, hazards roll as before, denser in the kitchen.
     const gapScale = state.stage === 1 ? SPAWN.kitchenGapScale : 1;
     while (state.nextSpawnX < cameraX() + FIELD.width + SPAWN.maxGap) {
-      const roll = random();
-      if (roll < SPAWN.cornChance) {
-        for (let arc = 0; arc < SPAWN.cornArc; arc += 1) {
-          spawnAt(KIND_CORN, state.nextSpawnX + arc * CORN.size * 1.6);
-        }
+      if (state.taught < SPAWN.taughtHazardCount) {
+        spawnAt(state.taught === 0 ? KIND_OVEN : KIND_KNIFE, state.nextSpawnX);
+        state.taught += 1;
+        state.nextSpawnX += SPAWN.minGap + 120;
       } else {
-        const kinds = [KIND_OVEN, KIND_KNIFE, KIND_PUDDLE];
-        spawnAt(kinds[Math.floor(random() * kinds.length)], state.nextSpawnX);
+        const roll = random();
+        if (roll < SPAWN.cornChance) {
+          for (let arc = 0; arc < SPAWN.cornArc; arc += 1) {
+            spawnAt(KIND_CORN, state.nextSpawnX + arc * CORN.size * 1.6);
+          }
+        } else {
+          const kinds = [KIND_OVEN, KIND_KNIFE, KIND_PUDDLE];
+          spawnAt(kinds[Math.floor(random() * kinds.length)], state.nextSpawnX);
+        }
+        state.nextSpawnX += SPAWN.minGap + random() * (SPAWN.maxGap - SPAWN.minGap) * gapScale;
       }
-      state.nextSpawnX += SPAWN.minGap + random() * (SPAWN.maxGap - SPAWN.minGap) * gapScale;
     }
 
-    // Collisions and cleanup.
+    // Collisions and cleanup. The turkey's box is converted to world coordinates, the same
+    // space obstacles live in, so a hit is a hit whichever side the pixel math came from.
+    const box = turkeyWorldBox();
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index];
       if (!item.active) continue;
@@ -194,14 +229,31 @@ export function createWorld(random) {
       }
       if (turkey.invulnerable > 0 || turkey.stumble > 0) continue;
       if (item.kind === KIND_CORN) {
-        if (spans(item, turkey)) {
+        if (overlaps(box.x, box.width, box.y, box.height, item.x, item.width, item.y, item.height)) {
           item.active = false;
           state.score += CORN.points;
           state.cornChain += 1;
           farmer.gap = Math.min(FARMER.gapStart, farmer.gap + 60);
           events |= EVENT_CORN;
         }
-      } else if (spans(item, turkey)) {
+      } else if (item.kind === KIND_OVEN) {
+        // The oven's forgiving hitbox: trimmed 10 px on each side and 6 px off the top, so a
+        // jump that has just cleared the rim is not punished by the lid.
+        const hx = item.x + OVEN.hitInsetX;
+        const hw = item.width - OVEN.hitInsetX * 2;
+        const hy = item.y + OVEN.hitTrimTop;
+        const hh = item.height - OVEN.hitTrimTop;
+        if (overlaps(box.x, box.width, box.y, box.height, hx, hw, hy, hh)) {
+          turkey.feathers -= 1;
+          turkey.invulnerable = PLAYER.invulnerable;
+          farmer.gap = Math.max(FARMER.gapCaught, farmer.gap - FARMER.stumbleGapLoss);
+          events |= EVENT_HIT;
+          if (turkey.feathers === 0) {
+            events |= EVENT_CAUGHT;
+            return events;
+          }
+        }
+      } else if (overlaps(box.x, box.width, box.y, box.height, item.x, item.width, item.y, item.height)) {
         if (item.kind === KIND_PUDDLE) {
           turkey.stumble = PLAYER.stumbleSeconds;
           farmer.gap = Math.max(FARMER.gapCaught, farmer.gap - FARMER.stumbleGapLoss);
@@ -220,7 +272,19 @@ export function createWorld(random) {
       }
     }
 
-    if (state.metersRun >= GOAL_METERS) events |= EVENT_ESCAPED;
+    // The goal line starts the escape; the exit door finishes it. Winning is reaching the door.
+    if (!state.doorReached && state.metersRun >= GOAL_METERS) {
+      state.doorReached = true;
+      events |= EVENT_ESCAPED;
+    }
+    if (state.doorReached && !state.won) {
+      // Keep running the last stretch; the door is passed, not merely touched.
+      if (state.distance >= state.doorX) {
+        state.won = true;
+        events |= EVENT_DOOR;
+        farmer.gap = FARMER.gapStart;
+      }
+    }
     return events;
   }
 
