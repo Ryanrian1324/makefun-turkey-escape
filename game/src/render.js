@@ -4,7 +4,7 @@
 // scroll with the camera. Text that holds a number is rebuilt only when the number changes, so
 // a frame allocates nothing.
 import { DOOR_OFFSET, FARMER, FIELD, FONT, GOAL_METERS, METERS_PER_PIXEL, PALETTE, STAGES, THEMES, TURKEY_SCREEN_X } from './config.js';
-import { KIND_CORN, KIND_KNIFE, KIND_OVEN, KIND_PUDDLE } from './world.js';
+import { KIND_CORN, KIND_FLOUR, KIND_KNIFE, KIND_OVEN, KIND_POT, KIND_PUDDLE, KIND_ROLLER, KIND_STAIRS, KIND_TABLE } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -113,12 +113,28 @@ export function createRenderer(canvas) {
       }
       context.fillStyle = theme.mid;
     }
-    // Ground strip with grass boards / tiles.
+    // The seamless infinite ground: one continuous soil strip the full field width, then
+    // darker patches and pebbles placed by world index modulo a smooth spacing. There are no
+    // segment boxes and no tile edges — the ground simply keeps arriving under the turkey.
     context.fillStyle = theme.ground;
     context.fillRect(0, groundTop, FIELD.width, FIELD.height - groundTop);
     context.fillStyle = theme.groundDark;
-    const dashOffset = -(camera % 64);
-    for (let x = dashOffset; x < FIELD.width; x += 64) context.fillRect(x, groundTop, 32, FIELD.height - groundTop);
+    // Darker patches at a fixed world cadence, wrapped by modulo so no seam exists.
+    const patchSpacing = 96;
+    const patchOffset = -(((camera * 1) % patchSpacing + patchSpacing) % patchSpacing);
+    for (let px = patchOffset - patchSpacing; px < FIELD.width + patchSpacing; px += patchSpacing) {
+      context.beginPath();
+      context.ellipse(px + 48, groundTop + 22, 34, 10, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.fillStyle = theme.panel;
+    const pebbleSpacing = 150;
+    const pebbleOffset = -(((camera * 1) % pebbleSpacing + pebbleSpacing) % pebbleSpacing);
+    for (let px = pebbleOffset - pebbleSpacing; px < FIELD.width + pebbleSpacing; px += pebbleSpacing) {
+      context.beginPath();
+      context.ellipse(px + 60, groundTop + 52, 9, 5, 0, 0, Math.PI * 2);
+      context.fill();
+    }
   }
 
   /** The exit door, standing at the end of the run — the escape is real only once past it. */
@@ -141,41 +157,75 @@ export function createRenderer(canvas) {
     context.fillRect(x + 62, top + 92, 8, 8);
   }
 
-  /** The turkey: a flat brown body under a fan of three tail colours, running legs, a head and a
-   * red wattle. Reads at small sizes: the fan tail, the forward head, the scissoring legs. */
+  /** The turkey: a big five-feather fan tail that spreads wider in the air, a body that
+   * squashes into the slide, blinking eyes, tucked legs when airborne — all of it readable
+   * even at thumbnail size. */
   function drawTurkey(player, elapsed) {
     const base = player.y + player.height;
     const cx = player.x + player.width / 2;
-    for (let index = 0; index < 3; index += 1) {
-      context.fillStyle = PALETTE.tail[index];
+    const airborne = player.onGround === false;
+    const sliding = player.height <= 30;
+    const spread = airborne ? 1.25 : 1.0;
+    // The fan: five feather arcs behind the body, wider apart when airborne.
+    for (let feather = 0; feather < 5; feather += 1) {
+      const angle = (-1.5 + feather * 0.38) * spread;
+      context.save();
+      context.translate(cx - 12, base - 12);
+      context.rotate(angle);
+      context.fillStyle = PALETTE.tail[feather % PALETTE.tail.length];
       context.beginPath();
-      context.arc(cx - 14, base - 10, player.width * (0.58 - index * 0.12), Math.PI * 0.9, Math.PI * 1.9);
+      context.ellipse(-player.width * 0.3, 0, player.width * 0.34, 8, 0, 0, Math.PI * 2);
       context.fill();
+      context.restore();
     }
     context.fillStyle = PALETTE.turkey;
     context.beginPath();
     context.ellipse(cx, base - player.height * 0.45, player.width * 0.34, player.height * 0.52, 0, 0, Math.PI * 2);
     context.fill();
+    // The wing flicks up in the air (the second-flap pose).
+    context.fillStyle = '#a2653a';
+    context.beginPath();
+    context.ellipse(cx - 2, base - player.height * 0.62, player.width * 0.2, player.height * 0.16,
+      airborne ? -0.9 : -0.2, 0, Math.PI * 2);
+    context.fill();
     // Head and neck reach forward; a slide lowers the whole body already.
     context.fillStyle = PALETTE.head;
     context.fillRect(cx + 12, base - player.height - 8, 16, 22);
-    // Eye, so the face reads.
+    // Eyes: they blink on a steady beat, a quick shut every ~3 seconds.
+    const blink = (elapsed % 3.1) < 0.12;
     context.fillStyle = PALETTE.backdrop;
-    context.fillRect(cx + 22, base - player.height - 2, 4, 4);
+    if (blink) context.fillRect(cx + 20, base - player.height + 1, 7, 2);
+    else {
+      context.beginPath();
+      context.arc(cx + 23, base - player.height - 2, 2.6, 0, Math.PI * 2);
+      context.fill();
+    }
     context.fillStyle = PALETTE.beak;
     context.fillRect(cx + 26, base - player.height + 2, 9, 6);
     context.fillStyle = PALETTE.wattle;
     context.fillRect(cx + 20, base - player.height + 8, 6, 9);
-    // Running legs: two strokes that scissor with the elapsed clock.
+    // Legs: scissoring when running, tucked when airborne, stretched flat in a slide.
     context.strokeStyle = PALETTE.leg;
     context.lineWidth = 5;
-    const swing = Math.sin(elapsed * 18) * 10;
-    context.beginPath();
-    context.moveTo(cx - 6, base - 12);
-    context.lineTo(cx - 6 + swing, base);
-    context.moveTo(cx + 8, base - 12);
-    context.lineTo(cx + 8 - swing, base);
-    context.stroke();
+    if (sliding) {
+      context.beginPath();
+      context.moveTo(cx - 8, base - 4);
+      context.lineTo(cx + 14, base - 4);
+      context.stroke();
+    } else if (airborne) {
+      context.beginPath();
+      context.moveTo(cx - 6, base - 14);
+      context.lineTo(cx - 16, base - 4);
+      context.stroke();
+    } else {
+      const swing = Math.sin(elapsed * 18) * 10;
+      context.beginPath();
+      context.moveTo(cx - 6, base - 12);
+      context.lineTo(cx - 6 + swing, base);
+      context.moveTo(cx + 8, base - 12);
+      context.lineTo(cx + 8 - swing, base);
+      context.stroke();
+    }
   }
 
   /** The farmer, drawn `gap` pixels behind the turkey, pitchfork up when he is close. */
@@ -209,20 +259,79 @@ export function createRenderer(canvas) {
     context.stroke();
   }
 
-  function drawItem(item, camera) {
+  function drawItem(item, camera, elapsed, stateClock) {
+    const state_clock = stateClock;
     const x = item.x - camera;
     if (x > FIELD.width + 120 || x + item.width < -120) return;
     if (item.kind === KIND_OVEN) {
+      // A real stove, not a box: iron body with a lighter top face and a shaded right edge,
+      // two stubby legs, a glass door with a pulsing fire inside, a chrome handle, two knobs,
+      // and steam curling from the vents on top. The fire's pulse is a sine of the clock, so
+      // the glow breathes and the whole kitchen reads as warm.
       const groundTop = FIELD.groundY - 14;
       const bottom = groundTop;
+      const top = bottom - item.height;
+      const pulse = 0.62 + 0.38 * Math.sin(elapsed * 5.2 + item.x * 0.03);
       context.fillStyle = PALETTE.oven;
-      context.fillRect(x, bottom - item.height, item.width, item.height);
+      context.fillRect(x, top, item.width, item.height);
+      context.fillStyle = '#4a4a54';
+      context.fillRect(x, top, item.width, item.height * 0.1);
+      context.fillStyle = '#26262e';
+      context.fillRect(x + item.width * 0.92, top, item.width * 0.08, item.height);
+      context.fillRect(x + item.width * 0.06, bottom, item.width * 0.1, 10);
+      context.fillRect(x + item.width * 0.84, bottom, item.width * 0.1, 10);
+      // Glass door.
+      const doorX = x + item.width * 0.16;
+      const doorY = top + item.height * 0.34;
+      const doorW = item.width * 0.68;
+      const doorH = item.height * 0.44;
       context.fillStyle = PALETTE.ovenDoor;
-      context.fillRect(x + 8, bottom - item.height + 10, item.width - 16, item.height - 26);
-      context.fillStyle = PALETTE.ovenGlow;
-      context.fillRect(x + 14, bottom - 14, item.width - 28, 6);
-      context.fillStyle = PALETTE.knifeHandle;
-      context.fillRect(x + item.width / 2 - 16, bottom - item.height + 14, 32, 6);
+      context.fillRect(doorX, doorY, doorW, doorH);
+      const fire = context.createRadialGradient(
+        doorX + doorW / 2, doorY + doorH * 0.72, doorW * 0.04,
+        doorX + doorW / 2, doorY + doorH * 0.72, doorW * 0.62);
+      fire.addColorStop(0, PALETTE.ovenGlow);
+      fire.addColorStop(1, 'rgba(255,120,40,0)');
+      context.globalAlpha = pulse;
+      context.fillStyle = fire;
+      context.fillRect(doorX, doorY, doorW, doorH);
+      // Three flame tongues, wobbling on their own phase.
+      context.fillStyle = '#ffb054';
+      for (let flame = 0; flame < 3; flame += 1) {
+        const fx = doorX + doorW * (0.26 + flame * 0.24);
+        const fh = doorH * (0.28 + 0.22 * Math.sin(elapsed * 7 + flame * 2.1)) * pulse;
+        context.beginPath();
+        context.moveTo(fx - doorW * 0.06, doorY + doorH * 0.9);
+        context.quadraticCurveTo(fx, doorY + doorH * 0.9 - fh * 2, fx + doorW * 0.06, doorY + doorH * 0.9);
+        context.fill();
+      }
+      context.globalAlpha = 1;
+      context.strokeStyle = '#5a5a66';
+      context.lineWidth = 2;
+      context.strokeRect(doorX, doorY, doorW, doorH);
+      // Chrome handle across the door's top.
+      context.fillStyle = PALETTE.knife;
+      context.fillRect(doorX + doorW * 0.1, doorY - 8, doorW * 0.8, 5);
+      // Two knobs on the front face above the door.
+      for (let knob = 0; knob < 2; knob += 1) {
+        context.fillStyle = PALETTE.knife;
+        context.beginPath();
+        context.arc(x + item.width * (0.22 + knob * 0.13), top + item.height * 0.18, 4, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = '#26262e';
+        context.fillRect(x + item.width * (0.22 + knob * 0.13), top + item.height * 0.18, 2, 6);
+      }
+      // Steam from the vents.
+      context.strokeStyle = 'rgba(255,255,255,0.28)';
+      context.lineWidth = 2;
+      for (let vent = 0; vent < 2; vent += 1) {
+        const vx = x + item.width * (0.34 + vent * 0.3);
+        const rise = ((elapsed * 34 + vent * 22 + item.x) % 52);
+        context.beginPath();
+        context.moveTo(vx, top);
+        context.quadraticCurveTo(vx + 7, top - rise * 0.5, vx - 5, top - rise);
+        context.stroke();
+      }
     } else if (item.kind === KIND_KNIFE) {
       context.strokeStyle = PALETTE.muted;
       context.lineWidth = 3;
@@ -244,6 +353,82 @@ export function createRenderer(canvas) {
       context.beginPath();
       context.ellipse(x + item.width / 2, item.y + item.height / 2 + 8, item.width / 2, item.height / 2 + 4, 0, 0, Math.PI * 2);
       context.fill();
+    } else if (item.kind === KIND_TABLE) {
+      // A toppled dining table: wood plank on splayed legs; it rocks while its wobble runs.
+      const groundTop = FIELD.groundY - 14;
+      context.save();
+      if (item.wobbling > 0) {
+        const rock = Math.sin(state_clock * 14) * 0.04 * (item.wobbling / 0.9);
+        context.translate(x + item.width / 2, groundTop);
+        context.rotate(rock);
+        context.translate(-(x + item.width / 2), -groundTop);
+      }
+      context.fillStyle = PALETTE.woodDark;
+      context.fillRect(x + item.width * 0.12, item.y + item.height * 0.5, item.width * 0.1, item.height * 0.5);
+      context.fillRect(x + item.width * 0.78, item.y + item.height * 0.5, item.width * 0.1, item.height * 0.5);
+      context.fillStyle = PALETTE.wood;
+      context.fillRect(x, item.y, item.width, item.height * 0.28);
+      context.fillStyle = '#b57c46';
+      context.fillRect(x, item.y, item.width, item.height * 0.1);
+      context.restore();
+    } else if (item.kind === KIND_ROLLER) {
+      // A rolling pin rolling toward the runner; the grain lines turn with its x.
+      context.fillStyle = PALETTE.wood;
+      context.fillRect(x + item.width * 0.12, item.y, item.width * 0.76, item.height);
+      context.fillStyle = '#b57c46';
+      context.fillRect(x + item.width * 0.12, item.y, item.width * 0.76, item.height * 0.3);
+      context.fillStyle = PALETTE.woodDark;
+      context.fillRect(x, item.y + item.height * 0.25, item.width * 0.14, item.height * 0.5);
+      context.fillRect(x + item.width * 0.86, item.y + item.height * 0.25, item.width * 0.14, item.height * 0.5);
+      context.strokeStyle = 'rgba(0,0,0,0.3)';
+      const spin = ((item.x % 20) + 20) % 20 / 20;
+      for (let grain = 0; grain < 3; grain += 1) {
+        const gx = x + item.width * (0.2 + grain * 0.24 + spin * 0.1);
+        context.beginPath();
+        context.moveTo(gx, item.y + item.height * 0.15);
+        context.lineTo(gx, item.y + item.height * 0.9);
+        context.stroke();
+      }
+    } else if (item.kind === KIND_POT) {
+      // A hanging pot on its hook; item.y already carries the swing's dip.
+      context.strokeStyle = PALETTE.pitchfork;
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(x + item.width / 2, 0);
+      context.lineTo(x + item.width / 2, item.y);
+      context.stroke();
+      context.fillStyle = PALETTE.ovenDoor;
+      context.beginPath();
+      context.ellipse(x + item.width / 2, item.y + item.height * 0.6, item.width * 0.62, item.height * 0.5, 0, 0, Math.PI);
+      context.fill();
+      context.fillStyle = PALETTE.oven;
+      context.fillRect(x - item.width * 0.12, item.y + item.height * 0.6, item.width * 1.24, item.height * 0.3);
+    } else if (item.kind === KIND_FLOUR) {
+      // A woven basket heaped with flour; bursting it fills the screen with fog.
+      context.fillStyle = PALETTE.woodDark;
+      context.beginPath();
+      context.moveTo(x, item.y + item.height * 0.3);
+      context.lineTo(x + item.width, item.y + item.height * 0.3);
+      context.lineTo(x + item.width * 0.85, item.y + item.height);
+      context.lineTo(x + item.width * 0.15, item.y + item.height);
+      context.closePath();
+      context.fill();
+      context.fillStyle = PALETTE.flour;
+      context.beginPath();
+      context.ellipse(x + item.width / 2, item.y + item.height * 0.28, item.width * 0.42, item.height * 0.2, 0, 0, Math.PI * 2);
+      context.fill();
+    } else if (item.kind === KIND_STAIRS) {
+      // Cabinet stairs: steps up to a plank run, then down the other side.
+      const groundTop = FIELD.groundY - 14;
+      const stepW = item.width / 8;
+      const stepH = item.height / 4;
+      context.fillStyle = PALETTE.wood;
+      for (let step = 0; step < 4; step += 1) {
+        context.fillRect(x + step * stepW, groundTop - (step + 1) * stepH, stepW, (step + 1) * stepH);
+        context.fillRect(x + (7 - step) * stepW, groundTop - (step + 1) * stepH, stepW, (step + 1) * stepH);
+      }
+      context.fillStyle = '#b57c46';
+      context.fillRect(x, groundTop - stepH * 0.3, item.width, stepH * 0.3);
     } else {
       context.fillStyle = PALETTE.corn;
       context.beginPath();
@@ -259,7 +444,7 @@ export function createRenderer(canvas) {
     drawDoor(camera, state);
     const items = state.items;
     for (let index = 0; index < items.length; index += 1) {
-      if (items[index].active) drawItem(items[index], camera);
+      if (items[index].active) drawItem(items[index], camera, state.elapsed, state.elapsed);
     }
     drawFarmer(state.farmer);
     const player = state.player ?? state.turkey;
@@ -297,6 +482,17 @@ export function createRenderer(canvas) {
       context.fillRect(0, 0, FIELD.width, FIELD.height);
       context.globalAlpha = 1;
     }
+    // Flour fog: while state.fog > 0, a white wash blurs the run; it thins as it clears.
+    if (state.fog > 0) {
+      context.globalAlpha = Math.min(1, state.fog / 2) * 0.92;
+      context.fillStyle = PALETTE.flour;
+      context.fillRect(0, 0, FIELD.width, FIELD.height);
+      context.globalAlpha = 1;
+    }
+    // The dash gauge: a small bar under the feathers; bright when the sprint is ready.
+    const dashReady = state.turkey.dashCooldown === 0;
+    context.fillStyle = dashReady ? PALETTE.corn : PALETTE.featherLost;
+    context.fillRect(FIELD.width - 96, 58, 64, 8);
   }
 
   /** The title: no panel — a storybook composition of the title, the turkey and one Play button. */

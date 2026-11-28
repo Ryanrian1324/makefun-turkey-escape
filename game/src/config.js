@@ -1,14 +1,14 @@
-// Turkeysday Runaway: every tuning number and colour in one place. The playfield is a fixed
-// 1280x720 logical area; the renderer scales it to the window, so no rule below depends on the
-// screen size. The turkey runs right at a fixed screen position while the world scrolls past;
-// all distances in the rules are world pixels.
+// Turkeysday Runaway: the single source of every tuning number. The play area is a logical
+// 1280x720 rectangle; the renderer stretches it over the whole window with a cover fit, so
+// nothing below cares about the real screen size and no letterbox strip can ever appear.
+// The turkey holds a fixed screen column while the world scrolls; distances are world pixels.
 
 export const FIELD = { width: 1280, height: 720, groundY: 600 };
 
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+/** Fixed simulation step: sixty updates every second, whatever the display does. */
 export const STEP = 1 / 60;
 
-/** Where the turkey holds on screen, and how far the camera has run. */
+/** The turkey's fixed column on screen. */
 export const TURKEY_SCREEN_X = 340;
 
 export const PLAYER = {
@@ -17,15 +17,23 @@ export const PLAYER = {
   slideHeight: 26,
   speed: 330,
   jumpVelocity: -820,
+  doubleJumpVelocity: -760, // second wing flap; only once the Kitchen stage has begun
   gravity: 2050,
-  maxSlideSeconds: 0.7,
+  maxSlideSeconds: 1.2,
   feathers: 3,
   stumbleSeconds: 0.55,
   stumbleSpeed: 90,
   invulnerable: 1.2,
 };
 
-/** The farmer: how far behind he starts, how fast he gains ground, and when he catches the turkey. */
+/** Sprint (dash): a short burst of speed with a long cooldown, mapped to KeyD or Shift twice. */
+export const DASH = {
+  speed: 520,
+  seconds: 0.55,
+  cooldown: 2.5,
+};
+
+/** The farmer: where he starts, how fast he gains, and when the run ends. */
 export const FARMER = {
   gapStart: 360,
   gapCaught: 60,
@@ -35,8 +43,8 @@ export const FARMER = {
   recoverRate: 26,
 };
 
-// Two stages: the farmyard teaches jump, then slide, then both; the kitchen mixes everything.
-// The whole escape is one 45-60 second run: 460 metres at 8.25 metres a second is about 56 s.
+// Two stages: the farmyard teaches jump then slide; the kitchen mixes everything and unlocks
+// the second wing flap. One escape is a 45-60 second run: 460 m at 8.25 m/s is about 56 s.
 export const STAGES = [
   { name: 'The Farmyard', untilMeters: 230 },
   { name: 'The Kitchen', untilMeters: 460 },
@@ -45,18 +53,30 @@ export const GOAL_METERS = 460;
 export const METERS_PER_PIXEL = 1 / 40;
 
 export const OVEN = { width: 88, height: 72, hitInsetX: 16, hitTrimTop: 12 };
-/** A carving knife hanging from a hook: its tip sits 6 px below a running turkey's head, so a
- * runner is hit and a slider (26 px tall) clears it by 14 px. */
+/** A carving knife on a hook: the tip sits headGap px below a runner's head, so a runner is
+ * struck and a slider (26 px shorter) clears it by 14 px. */
 export const KNIFE = { width: 30, height: 46, headGap: 40 };
 export const PUDDLE = { width: 110, height: 18, slowFactor: 0.45 };
 export const CORN = { size: 26, points: 25 };
 
-/** How many world objects can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 96;
+// v3 hazards, all authored this revision.
+/** A toppled dining table you can hop onto; the plank wobbles while you stand on it. */
+export const TABLE = { width: 150, height: 60, wobbleSeconds: 0.9 };
+/** A rolling pin rolling along the floor toward the turkey; jump timing shifts with its speed. */
+export const ROLLER = { width: 56, height: 30, speed: 120 };
+/** A hanging pot swinging on its hook: slide under during the moving low window. */
+export const POT = { width: 44, height: 52, swingSeconds: 2.4, lowSeconds: 0.8 };
+/** A flour basket: bursting it blinds the run for fogSeconds but costs no feather. */
+export const FLOUR = { width: 42, height: 38, fogSeconds: 2.0, fogAlpha: 0.92 };
+/** Cabinet stairs: four steps up to a raised plank run, then down again. */
+export const STAIRS = { stepWidth: 34, stepHeight: 18, steps: 4 };
 
-// Spawning: the gap between hazards, in world pixels, and how much corn appears. The first two
-// hazards are taught, not rolled: an oven to jump, then a knife to slide under, so the run
-// teaches jump and slide one at a time before the kitchen mixes them.
+/** How many world objects the pool holds; allocated once at boot, never after. */
+export const POOL_SIZE = 128;
+
+// Spawning: gaps between hazards in world pixels. The first two hazards are taught in order
+// (oven to jump, knife to slide) before anything rolls. The kitchen packs tighter, and from
+// v3 the roll can also deal tables, rollers, pots and flour baskets.
 export const SPAWN = {
   minGap: 380,
   maxGap: 560,
@@ -64,12 +84,13 @@ export const SPAWN = {
   cornChance: 0.62,
   cornArc: 3,
   taughtHazardCount: 2,
+  newHazardChance: 0.3,
 };
 
 export const SCORE_PER_METER = 1;
 
-/** Colours for the farmyard and the kitchen stages, one storybook palette each: a golden late
- * afternoon outside, a dark blue-green kitchen lit by orange oven glow. */
+/** One storybook palette per stage: golden late afternoon outside, dark teal kitchen lit by
+ * pulsing oven glow inside. */
 export const THEMES = [
   {
     name: 'farmyard',
@@ -125,6 +146,10 @@ export const PALETTE = {
   door: '#7a4a26',
   doorGlow: '#ffd98a',
   danger: '#e5534b',
+  wood: '#9a6a3c',
+  woodDark: '#6e4a28',
+  flour: '#f2ede2',
+  steam: 'rgba(255,255,255,0.25)',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';

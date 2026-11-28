@@ -1,7 +1,7 @@
 // Keyboard and pointer input for a runner: held keys give the turkey's move (1 jump, -1 slide,
 // 0 run, 2 dash), one-shot presses (start, restart, pause) are queued as bit flags and taken once
 // by the loop, so a press between two frames is never lost and never counted twice. The dash is a
-// single tap of KeyD, or a quick second tap of Shift after a slide.
+// single tap of KeyD or KeyE, or a quick second tap-and-release of Shift after a slide.
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
@@ -16,7 +16,7 @@ export function createInput(target) {
   const pressed = new Set();
   let actions = 0;
   let pointerJump = false;
-  // Dash requests are one-shot flags: a KeyD tap, or a quick second Shift tap after a slide.
+  // Dash requests are one-shot flags: a KeyD tap, or a quick second Shift release after a slide.
   let dashRequested = false;
   let lastShiftRelease = 0;
 
@@ -29,7 +29,7 @@ export function createInput(target) {
   });
   window.addEventListener('keyup', (event) => {
     pressed.delete(event.code);
-    if (SLIDE.has(event.code)) {
+    if (SLIDE.has(event.code) && !event.repeat) {
       const now = performance.now();
       if (now - lastShiftRelease < 280) dashRequested = true;
       lastShiftRelease = now;
