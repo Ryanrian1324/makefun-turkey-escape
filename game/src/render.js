@@ -58,10 +58,11 @@ export function createRenderer(canvas) {
   }
 
   function drawBackdrop(camera, theme, distance) {
-    const groundTop = FIELD.groundY - 14;
+    // Golden-evening-to-teal gradient: three stops so the horizon eases into cool teal.
     const gradient = context.createLinearGradient(0, 0, 0, FIELD.height);
     gradient.addColorStop(0, theme.skyTop);
-    gradient.addColorStop(1, theme.sky);
+    gradient.addColorStop(0.55, theme.sky);
+    gradient.addColorStop(1, theme.skyLow ?? theme.sky);
     context.fillStyle = gradient;
     context.fillRect(0, 0, FIELD.width, FIELD.height);
 
@@ -79,6 +80,17 @@ export function createRenderer(canvas) {
       context.fill();
     }
 
+    const groundTop = FIELD.groundY - 14;
+    // Distant tree silhouettes (deepest layer, behind the hills), staggered and wrapped.
+    context.fillStyle = theme.skyLow ?? theme.sky;
+    for (let index = -1; index < 10; index += 1) {
+      const tx = ((index * 260 - camera * 0.12) % 2600 + 2600) % 2600 - 260;
+      const th = 90 + ((index * 37) % 50);
+      context.beginPath();
+      context.ellipse(tx, groundTop - th * 0.72, th * 0.3, th * 0.62, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillRect(tx - 5, groundTop - th * 0.3, 10, th * 0.3);
+    }
     // Far hills / cabinets (parallax 0.2).
     context.fillStyle = theme.far;
     for (let index = -1; index < 6; index += 1) {
@@ -113,26 +125,77 @@ export function createRenderer(canvas) {
       }
       context.fillStyle = theme.mid;
     }
-    // The seamless infinite ground: one continuous soil strip the full field width, then
-    // darker patches and pebbles placed by world index modulo a smooth spacing. There are no
-    // segment boxes and no tile edges — the ground simply keeps arriving under the turkey.
+    // The seamless infinite ground, layered by theme: the farmyard stacks grass over a strip of
+    // turned soil scattered with pebbles and stones; the kitchen lays wide glazed tiles with a
+    // soft reflective sheen. One continuous strip the full field width — no tile edges, no seam.
     context.fillStyle = theme.ground;
     context.fillRect(0, groundTop, FIELD.width, FIELD.height - groundTop);
+    // The turned-earth / darker-tile band beneath the top layer.
+    context.fillStyle = theme.soil ?? theme.groundDark;
+    context.fillRect(0, groundTop + 34, FIELD.width, FIELD.height - groundTop - 34);
+    if (!kitchen) {
+      // Furrow lines in the soil, wrapped by modulo so no seam exists.
+      context.strokeStyle = theme.soilDark ?? theme.groundDark;
+      context.lineWidth = 3;
+      const furrowSpacing = 110;
+      const furrowOffset = -(((camera * 1) % furrowSpacing + furrowSpacing) % furrowSpacing);
+      for (let px = furrowOffset - furrowSpacing; px < FIELD.width + furrowSpacing; px += furrowSpacing) {
+        context.beginPath();
+        context.moveTo(px + 20, groundTop + 46);
+        context.lineTo(px + 62, groundTop + 96);
+        context.stroke();
+      }
+      // Stones in the turned earth.
+      context.fillStyle = theme.panel;
+      const stoneSpacing = 170;
+      const stoneOffset = -(((camera * 1) % stoneSpacing + stoneSpacing) % stoneSpacing);
+      for (let px = stoneOffset - stoneSpacing; px < FIELD.width + stoneSpacing; px += stoneSpacing) {
+        context.beginPath();
+        context.ellipse(px + 60, groundTop + 62, 10, 6, 0.2, 0, Math.PI * 2);
+        context.fill();
+        context.beginPath();
+        context.ellipse(px + 118, groundTop + 92, 7, 5, -0.3, 0, Math.PI * 2);
+        context.fill();
+      }
+    } else {
+      // Glazed tile joints and a sweeping reflective sheen that slides with the camera.
+      context.strokeStyle = theme.groundDark;
+      context.lineWidth = 2;
+      const tileSpacing = 96;
+      const tileOffset = -(((camera * 1) % tileSpacing + tileSpacing) % tileSpacing);
+      for (let px = tileOffset - tileSpacing; px < FIELD.width + tileSpacing; px += tileSpacing) {
+        context.beginPath();
+        context.moveTo(px, groundTop);
+        context.lineTo(px, FIELD.height);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(0, groundTop + 38);
+        context.lineTo(FIELD.width, groundTop + 38);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(0, groundTop + 106);
+        context.lineTo(FIELD.width, groundTop + 106);
+        context.stroke();
+      }
+      context.fillStyle = theme.tileShine ?? 'rgba(255,255,255,0.06)';
+      for (let band = 0; band < 2; band += 1) {
+        const shineX = (((0 - camera * 0.35 + band * 700) % 1600) + 1600) % 1600 - 320;
+        context.beginPath();
+        context.moveTo(shineX, groundTop);
+        context.lineTo(shineX + 140, groundTop);
+        context.lineTo(shineX + 40, FIELD.height);
+        context.lineTo(shineX - 100, FIELD.height);
+        context.closePath();
+        context.fill();
+      }
+    }
+    // Grass tufts / tile glint specks along the very top of the ground line.
     context.fillStyle = theme.groundDark;
-    // Darker patches at a fixed world cadence, wrapped by modulo so no seam exists.
     const patchSpacing = 96;
     const patchOffset = -(((camera * 1) % patchSpacing + patchSpacing) % patchSpacing);
     for (let px = patchOffset - patchSpacing; px < FIELD.width + patchSpacing; px += patchSpacing) {
       context.beginPath();
-      context.ellipse(px + 48, groundTop + 22, 34, 10, 0, 0, Math.PI * 2);
-      context.fill();
-    }
-    context.fillStyle = theme.panel;
-    const pebbleSpacing = 150;
-    const pebbleOffset = -(((camera * 1) % pebbleSpacing + pebbleSpacing) % pebbleSpacing);
-    for (let px = pebbleOffset - pebbleSpacing; px < FIELD.width + pebbleSpacing; px += pebbleSpacing) {
-      context.beginPath();
-      context.ellipse(px + 60, groundTop + 52, 9, 5, 0, 0, Math.PI * 2);
+      context.ellipse(px + 48, groundTop + 5, 34, 5, 0, 0, Math.PI * 2);
       context.fill();
     }
   }
@@ -166,17 +229,23 @@ export function createRenderer(canvas) {
     const airborne = player.onGround === false;
     const sliding = player.height <= 30;
     const spread = airborne ? 1.25 : 1.0;
-    // The fan: five feather arcs behind the body, wider apart when airborne.
-    for (let feather = 0; feather < 5; feather += 1) {
-      const angle = (-1.5 + feather * 0.38) * spread;
-      context.save();
-      context.translate(cx - 12, base - 12);
-      context.rotate(angle);
-      context.fillStyle = PALETTE.tail[feather % PALETTE.tail.length];
-      context.beginPath();
-      context.ellipse(-player.width * 0.3, 0, player.width * 0.34, 8, 0, 0, Math.PI * 2);
-      context.fill();
-      context.restore();
+    // The fan: two layered rows — a dark back row and a brighter front row — so the tail
+    // reads as layered plumes; wider apart when airborne.
+    for (let row = 0; row < 2; row += 1) {
+      for (let feather = 0; feather < 5; feather += 1) {
+        const angle = (-1.5 + feather * 0.38) * spread;
+        context.save();
+        context.translate(cx - 12, base - 12);
+        context.rotate(angle);
+        const rowShade = row === 0 ? PALETTE.tailDark[feather % PALETTE.tailDark.length]
+          : PALETTE.tail[feather % PALETTE.tail.length];
+        context.fillStyle = rowShade;
+        context.beginPath();
+        context.ellipse(-player.width * (0.3 + row * 0.12), 0,
+          player.width * 0.34, 8 - row * 1.5, 0, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      }
     }
     context.fillStyle = PALETTE.turkey;
     context.beginPath();
@@ -228,35 +297,98 @@ export function createRenderer(canvas) {
     }
   }
 
-  /** The farmer, drawn `gap` pixels behind the turkey, pitchfork up when he is close. */
-  function drawFarmer(farmer) {
+  /** The farmer, drawn `gap` pixels behind the turkey: proper proportions (legs, torso, arms),
+   * a running pose with scissoring legs and pumping arms, a face, and a straw hat with a brim.
+   * The pitchfork is jabbed forward when he nearly has the turkey. */
+  function drawFarmer(farmer, elapsed) {
     const groundTop = FIELD.groundY - 14;
     const x = TURKEY_SCREEN_X - farmer.gap;
     if (x + 90 < -40) return;
     const reach = farmer.gap < FARMER.gapCaught + 90;
-    const bodyTop = groundTop - 86;
-    context.fillStyle = PALETTE.farmerOveralls;
-    context.fillRect(x, bodyTop + 26, 44, 60);
+    const clock = elapsed ?? 0;
+    const lean = reach ? 0.12 : 0.06; // running lean, deeper when he lunges
+    const hipY = groundTop - 48;
+    const shoulderY = hipY - 44;
+    const headY = shoulderY - 26;
+    const cx = x + 22;
+    const swing = Math.sin(clock * 16) * 9;
+    const bob = Math.abs(Math.sin(clock * 16)) * 3;
+    context.save();
+    context.translate(cx, hipY - bob);
+    context.rotate(lean);
+    context.translate(-cx, -(hipY - bob));
+    // Legs: two trousers scissoring from the hip, boots at the ends.
+    context.strokeStyle = PALETTE.farmerPants;
+    context.lineWidth = 9;
+    context.lineCap = 'round';
+    context.beginPath();
+    context.moveTo(cx - 2, hipY);
+    context.lineTo(cx - 8 + swing, groundTop - 10);
+    context.moveTo(cx + 4, hipY);
+    context.lineTo(cx + 8 - swing, groundTop - 10);
+    context.stroke();
+    context.fillStyle = PALETTE.pitchfork;
+    context.fillRect(cx - 14 + swing, groundTop - 10, 14, 7);
+    context.fillRect(cx + 1 - swing, groundTop - 10, 14, 7);
+    // Torso: denim overalls over a shirt, a chest bib and two straps.
     context.fillStyle = PALETTE.farmerCoat;
-    context.fillRect(x - 4, bodyTop + 14, 52, 40);
+    context.fillRect(cx - 13, shoulderY - 4, 26, hipY - shoulderY + 12);
+    context.fillStyle = PALETTE.farmerOveralls;
+    context.fillRect(cx - 10, shoulderY + 12, 20, hipY - shoulderY + 2);
+    context.fillRect(cx - 9, shoulderY - 2, 4, 16);
+    context.fillRect(cx + 5, shoulderY - 2, 4, 16);
+    // Arms pumping opposite to the legs; the front hand rides near the chest.
+    context.strokeStyle = PALETTE.farmerSkin;
+    context.lineWidth = 6;
+    context.beginPath();
+    context.moveTo(cx - 6, shoulderY + 2);
+    context.lineTo(cx - 12 + swing, shoulderY + 16);
+    context.moveTo(cx + 8, shoulderY + 2);
+    context.lineTo(cx + 14 - swing, shoulderY + 16);
+    context.stroke();
+    // Head with a simple face: skin, ear, eyes, nose, a stubble jaw and a mouth.
     context.fillStyle = PALETTE.farmerSkin;
     context.beginPath();
-    context.arc(x + 22, bodyTop + 8, 14, 0, Math.PI * 2);
+    context.arc(cx + 3, headY, 12, 0, Math.PI * 2);
     context.fill();
+    context.fillStyle = PALETTE.backdrop;
+    context.beginPath();
+    context.arc(cx + 8, headY - 3, 1.7, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.arc(cx + 1, headY - 3, 1.7, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = PALETTE.farmerSkin;
+    context.beginPath();
+    context.arc(cx + 13, headY, 2.4, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = PALETTE.wattle;
+    context.fillRect(cx + 6, headY + 5, 6, 2);
+    // Straw hat: a wide brim over a domed crown with a band.
     context.fillStyle = PALETTE.farmerHat;
-    context.fillRect(x + 4, bodyTop - 6, 36, 8);
-    context.fillRect(x + 12, bodyTop - 22, 20, 18);
-    // The pitchfork, jabbed forward when he nearly has the turkey.
+    context.beginPath();
+    context.ellipse(cx + 3, headY - 8, 19, 5, 0, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.arc(cx + 3, headY - 9, 11, Math.PI, 0);
+    context.fill();
+    context.fillStyle = PALETTE.farmerBand;
+    context.fillRect(cx - 8, headY - 13, 22, 4);
+    context.restore();
+    // The pitchfork: a long shaft held in the leading hand, three tines jabbed forward.
     context.strokeStyle = PALETTE.pitchfork;
     context.lineWidth = 5;
     context.beginPath();
-    context.moveTo(x + 40, bodyTop + 60);
-    context.lineTo(x + 74, bodyTop + (reach ? 8 : 26));
+    context.moveTo(x + 40, hipY + 4);
+    context.lineTo(x + 74, hipY + (reach ? -36 : -20));
     context.stroke();
-    context.beginPath();
-    context.moveTo(x + 66, bodyTop + (reach ? -6 : 12));
-    context.lineTo(x + 82, bodyTop + (reach ? -6 : 12));
-    context.stroke();
+    const tineY = hipY + (reach ? -36 : -20);
+    for (let tine = -1; tine <= 1; tine += 1) {
+      context.beginPath();
+      context.moveTo(x + 74, tineY + tine * 6);
+      context.lineTo(x + 86, tineY + tine * 6);
+      context.stroke();
+    }
   }
 
   function drawItem(item, camera, elapsed, stateClock) {
@@ -321,7 +453,7 @@ export function createRenderer(canvas) {
         context.fillStyle = '#26262e';
         context.fillRect(x + item.width * (0.22 + knob * 0.13), top + item.height * 0.18, 2, 6);
       }
-      // Steam from the vents.
+      // Steam from the vents: wispy rising curls over the pot and stovetop.
       context.strokeStyle = 'rgba(255,255,255,0.28)';
       context.lineWidth = 2;
       for (let vent = 0; vent < 2; vent += 1) {
@@ -403,6 +535,17 @@ export function createRenderer(canvas) {
       context.fill();
       context.fillStyle = PALETTE.oven;
       context.fillRect(x - item.width * 0.12, item.y + item.height * 0.6, item.width * 1.24, item.height * 0.3);
+      // Steam curling up from the simmering pot.
+      context.strokeStyle = 'rgba(255,255,255,0.3)';
+      context.lineWidth = 2;
+      for (let curl = 0; curl < 2; curl += 1) {
+        const sx = x + item.width * (0.35 + curl * 0.35);
+        const rise = ((elapsed * 30 + curl * 30 + item.phase * 40) % 46);
+        context.beginPath();
+        context.moveTo(sx, item.y + item.height * 0.3);
+        context.quadraticCurveTo(sx + 6, item.y + item.height * 0.3 - rise * 0.5, sx - 4, item.y + item.height * 0.3 - rise);
+        context.stroke();
+      }
     } else if (item.kind === KIND_FLOUR) {
       // A woven basket heaped with flour; bursting it fills the screen with fog.
       context.fillStyle = PALETTE.woodDark;
@@ -446,7 +589,7 @@ export function createRenderer(canvas) {
     for (let index = 0; index < items.length; index += 1) {
       if (items[index].active) drawItem(items[index], camera, state.elapsed, state.elapsed);
     }
-    drawFarmer(state.farmer);
+    drawFarmer(state.farmer, state.elapsed);
     const player = state.player ?? state.turkey;
     if (player.invulnerable === 0 || Math.floor(player.invulnerable * 10) % 2 === 1) drawTurkey(player, state.elapsed);
   }
@@ -482,12 +625,23 @@ export function createRenderer(canvas) {
       context.fillRect(0, 0, FIELD.width, FIELD.height);
       context.globalAlpha = 1;
     }
-    // Flour fog: while state.fog > 0, a white wash blurs the run; it thins as it clears.
+    // Flour fog: while state.fog > 0, soft drifting flour clouds blur the run; they thin as
+    // they clear — a field of translucent puffs, not a hard rectangle wash.
     if (state.fog > 0) {
-      context.globalAlpha = Math.min(1, state.fog / 2) * 0.92;
-      context.fillStyle = PALETTE.flour;
-      context.fillRect(0, 0, FIELD.width, FIELD.height);
-      context.globalAlpha = 1;
+      const strength = Math.min(1, state.fog / 2);
+      for (let puff = 0; puff < 26; puff += 1) {
+        const seed = puff * 97.13;
+        const px = ((seed * 13.7 + camera * 0.8 + state.elapsed * 60) % (FIELD.width + 240)) - 120;
+        const py = 90 + ((seed * 29.1) % (FIELD.height - 200)) + Math.sin(state.elapsed * 1.4 + puff) * 24;
+        const pr = 55 + ((seed * 7.3) % 60);
+        const g = context.createRadialGradient(px, py, pr * 0.2, px, py, pr);
+        g.addColorStop(0, `rgba(242,237,226,${0.5 * strength})`);
+        g.addColorStop(1, 'rgba(242,237,226,0)');
+        context.fillStyle = g;
+        context.beginPath();
+        context.arc(px, py, pr, 0, Math.PI * 2);
+        context.fill();
+      }
     }
     // The dash gauge: a small bar under the feathers; bright when the sprint is ready.
     const dashReady = state.turkey.dashCooldown === 0;
