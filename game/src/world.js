@@ -206,7 +206,7 @@ export function createWorld(random) {
     if (state.fog > 0) state.fog = Math.max(0, state.fog - STEP);
     if (turkey.dashCooldown > 0) turkey.dashCooldown = Math.max(0, turkey.dashCooldown - STEP);
 
-    // The dash: a burst of speed, then a cooldown before the next one.
+    // The dash: a burst of speed (+80% for 0.6 s), then a 3 s cooldown before the next one.
     if (move === 2 && turkey.dashCooldown === 0 && turkey.stumble === 0) {
       turkey.dashTimer = DASH.seconds;
       turkey.dashCooldown = DASH.seconds + DASH.cooldown;
@@ -215,7 +215,7 @@ export function createWorld(random) {
     if (turkey.dashTimer > 0) turkey.dashTimer = Math.max(0, turkey.dashTimer - STEP);
 
     const speedFactor = turkey.stumble > 0 ? PLAYER.stumbleSpeed
-      : (turkey.dashTimer > 0 ? DASH.speed : PLAYER.speed);
+      : (turkey.dashTimer > 0 ? PLAYER.speed * DASH.boost : PLAYER.speed);
     const scroll = speedFactor * STEP;
     state.distance += scroll;
     state.metersRun = state.distance * METERS_PER_PIXEL;

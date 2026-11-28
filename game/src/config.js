@@ -26,11 +26,12 @@ export const PLAYER = {
   invulnerable: 1.2,
 };
 
-/** Sprint (dash): a short burst of speed with a long cooldown, mapped to KeyD or Shift twice. */
+/** Sprint (dash): a short burst of speed with a long cooldown, mapped to KeyD or Shift twice.
+ * The burst runs at speed * 1.8 (+80%), lasts 0.6 s, then charges for 3 s. */
 export const DASH = {
-  speed: 520,
-  seconds: 0.55,
-  cooldown: 2.5,
+  boost: 1.8, // +80% over PLAYER.speed
+  seconds: 0.6,
+  cooldown: 3,
 };
 
 /** The farmer: where he starts, how fast he gains, and when the run ends. */

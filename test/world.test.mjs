@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createRandom } from '../game/src/random.js';
 import { createWorld, EVENT_CAUGHT, EVENT_ESCAPED } from '../game/src/world.js';
-import { PLAYER, TURKEY_SCREEN_X } from '../game/src/config.js';
+import { DASH, PLAYER, TURKEY_SCREEN_X } from '../game/src/config.js';
 
 const PASS = [];
 function test(name, fn) {
@@ -203,6 +203,59 @@ test('a v3 flour basket bursts into fog but costs no feather', () => {
   assert.equal(sawFog, true, 'the burst fires as EVENT_FOG (bit 64)');
   assert.equal(world.state.fog > 0, true, 'the fog timer is running');
   assert.equal(world.state.turkey.feathers, feathersBefore, 'no feather was lost to the fog');
+});
+
+test('dash bursts at +80% speed and charges for 3 s', () => {
+  const world = createWorld(createRandom(1));
+  world.step(2); // the dash request (the burst starts inside this step)
+  assert.equal(world.state.turkey.dashTimer > 0, true, 'the dash timer is running');
+  const cooldown = world.state.turkey.dashCooldown;
+  assert.equal(Math.abs(cooldown - (DASH.seconds + DASH.cooldown)) < 0.02, true,
+    'the cooldown covers the burst plus a 3 s charge');
+  // Speed: one step of the burst covers speed*1.8*STEP.
+  const before = world.state.distance;
+  world.step(0);
+  const gained = world.state.distance - before;
+  assert.equal(Math.abs(gained - PLAYER.speed * DASH.boost / 60) < 0.01, true,
+    `a dashing frame moves ${gained.toFixed(2)} px (speed*1.8/60 = ${(PLAYER.speed * DASH.boost / 60).toFixed(2)})`);
+});
+
+test('a cabinet staircase holds the turkey on its high shelf', () => {
+  const world = createWorld(createRandom(1));
+  const stairs = world.state.items[0];
+  stairs.active = true;
+  stairs.kind = 8; // KIND_STAIRS
+  stairs.x = world.state.distance + 300;
+  stairs.width = 34 * 8; // stepWidth * (steps * 2)
+  stairs.height = 18 * 4; // stepHeight * steps
+  stairs.y = 600 - 14 - stairs.height;
+  // Jump toward it, then rest: the turkey must end standing on the shelf, above the ground.
+  world.step(1);
+  let onShelf = false;
+  for (let index = 0; index < 240; index += 1) {
+    world.step(0);
+    const t = world.state.turkey;
+    if (t.onGround && Math.abs(t.y + t.height - stairs.y) < 2) { onShelf = true; break; }
+  }
+  assert.equal(onShelf, true, 'the turkey stands on the stair shelf, well above the ground');
+});
+
+test('the flour fog blinds for about two seconds then clears', () => {
+  const world = createWorld(createRandom(1));
+  const basket = world.state.items[0];
+  basket.active = true;
+  basket.kind = 7; // KIND_FLOUR
+  basket.x = world.state.distance + 20;
+  basket.y = 600 - 14 - 38;
+  basket.width = 42;
+  basket.height = 38;
+  world.step(0); // the burst
+  const started = world.state.fog;
+  assert.equal(Math.abs(started - 2.0) < 0.05, true, `the fog starts at ${started.toFixed(2)} s`);
+  let frames = 0;
+  while (world.state.fog > 0 && frames < 600) { world.step(0); frames += 1; }
+  assert.equal(Math.abs(frames / 60 - 2.0) < 0.15, true,
+    `the fog cleared after ${(frames / 60).toFixed(2)} s (~2 s)`);
 });
 
 for (const name of PASS) console.log(`ok ${name}`);
