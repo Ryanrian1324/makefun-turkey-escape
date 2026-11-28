@@ -3,8 +3,8 @@
 // storybook shapes, canvas text for the HUD and panels; parallax farm and kitchen backdrops
 // scroll with the camera. Text that holds a number is rebuilt only when the number changes, so
 // a frame allocates nothing.
-import { DOOR_OFFSET, FARMER, FIELD, FONT, GOAL_METERS, METERS_PER_PIXEL, PALETTE, STAGES, THEMES, TURKEY_SCREEN_X } from './config.js';
-import { KIND_CORN, KIND_KNIFE, KIND_OVEN, KIND_PUDDLE } from './world.js';
+import { DOOR_OFFSET, FARMER, FIELD, FLOUR, FONT, GOAL_METERS, METERS_PER_PIXEL, MOVE, PALETTE, STAGES, THEMES, TURKEY_SCREEN_X } from './config.js';
+import { KIND_CORN, KIND_FLOUR, KIND_KNIFE, KIND_OVEN, KIND_PUDDLE, KIND_STAIRS, KIND_TABLE } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -239,6 +239,50 @@ export function createRenderer(canvas) {
       context.lineTo(x + item.width / 2, item.y + item.height);
       context.closePath();
       context.fill();
+    } else if (item.kind === KIND_TABLE) {
+      // A plank on stool legs: upright it leans, wobbling it rocks, fallen it lies flat.
+      const groundTop = FIELD.groundY - 14;
+      const fallen = item.phase === 2;
+      const wobble = item.phase === 1 ? Math.sin(item.timer * 30) * 0.12 + item.timer * 0.3 : item.phase === 0 ? 0.18 : 0;
+      const plankY = fallen ? groundTop - 10 : item.y;
+      context.save();
+      context.translate(x + item.width / 2, plankY + item.height / 2);
+      context.rotate(wobble);
+      context.fillStyle = PALETTE.table;
+      context.fillRect(-item.width / 2, -item.height / 2, item.width, item.height);
+      context.fillStyle = PALETTE.tableLeg;
+      context.fillRect(-item.width / 2 + 8, item.height / 2, 10, fallen ? 4 : 70);
+      context.fillRect(item.width / 2 - 18, item.height / 2, 10, fallen ? 4 : 70);
+      context.restore();
+    } else if (item.kind === KIND_STAIRS) {
+      // Cabinet stairs: five steps up to the top shelf, each drawn as a board.
+      const steps = 5;
+      for (let step = 0; step < steps; step += 1) {
+        const stepH = item.height / steps;
+        const sy = item.y + (steps - 1 - step) * stepH;
+        context.fillStyle = PALETTE.stair;
+        context.fillRect(x + step * (item.width / steps), sy, item.width - step * (item.width / steps), stepH);
+        context.fillStyle = PALETTE.tableLeg;
+        context.fillRect(x + step * (item.width / steps), sy, item.width - step * (item.width / steps), 4);
+      }
+      context.fillStyle = PALETTE.table;
+      context.fillRect(x, item.y, item.width, 8);
+    } else if (item.kind === KIND_FLOUR) {
+      // A flour sack in a basket; after the burst only a puff of dust remains.
+      if (item.phase === 0) {
+        context.fillStyle = PALETTE.flour;
+        context.beginPath();
+        context.ellipse(x + item.width / 2, item.y + item.height / 2, item.width / 2, item.height / 2, 0, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = PALETTE.tableLeg;
+        context.fillRect(x + 8, item.y + item.height - 8, item.width - 16, 8);
+      } else {
+        context.fillStyle = 'rgba(255,243,223,0.5)';
+        context.beginPath();
+        context.arc(x + item.width / 2, item.y + item.height / 2, 26 + item.timer * 60, 0, Math.PI * 2);
+        context.fill();
+        item.timer += 1 / 60;
+      }
     } else if (item.kind === KIND_PUDDLE) {
       context.fillStyle = PALETTE.gravy;
       context.beginPath();
@@ -283,6 +327,22 @@ export function createRenderer(canvas) {
     context.fillRect(railX + railWidth * progress - 3, 26, 6, 14);
     text(`${Math.floor(progress * 100)}% to the door`, FIELD.width / 2, 50, 18, PALETTE.muted, 'center');
     text(STAGES[state.stage].name, 24, 54, 19, PALETTE.feather, 'left');
+    // Dash cooldown meter: a short bar under the score, refilling over 3 s.
+    const meterX = 24;
+    const meterY = 76;
+    const meterW = 120;
+    const ready = state.turkey.dashCooldown === 0;
+    context.fillStyle = PALETTE.meterEmpty;
+    context.fillRect(meterX, meterY, meterW, 8);
+    context.fillStyle = ready ? PALETTE.meter : PALETTE.muted;
+    const fill = ready ? meterW : meterW * (1 - state.turkey.dashCooldown / MOVE.dashCooldown);
+    context.fillRect(meterX, meterY, fill, 8);
+    text(ready ? 'DASH READY (D)' : 'dash...', meterX + meterW + 10, meterY - 2, 15, ready ? PALETTE.corn : PALETTE.muted, 'left');
+    // Kitchen only: a wing icon shows the double jump is available.
+    if (state.stage === 1) {
+      text(state.turkey.flapsLeft > 0 ? 'WING FLAP READY' : 'wing used', FIELD.width - 24, 62, 15,
+        state.turkey.flapsLeft > 0 ? PALETTE.corn : PALETTE.muted, 'right');
+    }
     // Feathers as lives, three icons at the right edge.
     for (let index = 0; index < 3; index += 1) {
       context.fillStyle = index < state.turkey.feathers ? PALETTE.feather : PALETTE.featherLost;
@@ -294,6 +354,14 @@ export function createRenderer(canvas) {
     if (state.farmer.gap < FARMER.gapCaught + 90) {
       context.fillStyle = PALETTE.danger;
       context.globalAlpha = 0.25 + 0.2 * Math.sin(state.elapsed * 20);
+      context.fillRect(0, 0, FIELD.width, FIELD.height);
+      context.globalAlpha = 1;
+    }
+    // The flour fog: an opaque wash that fades in the last half second of the blind.
+    if (state.turkey.flourFog > 0) {
+      const blind = Math.min(1, state.turkey.flourFog / (FLOUR.fogSeconds * 0.5));
+      context.fillStyle = PALETTE.flourFog;
+      context.globalAlpha = blind;
       context.fillRect(0, 0, FIELD.width, FIELD.height);
       context.globalAlpha = 1;
     }

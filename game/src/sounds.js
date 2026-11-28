@@ -46,6 +46,18 @@ export function createSounds() {
     stage() {
       blip(520, 0.3, 'square', 0.1);
     },
+    flap() {
+      blip(740, 0.1, 'triangle', 0.1);
+    },
+    dash() {
+      blip(300, 0.16, 'square', 0.1);
+    },
+    flour() {
+      blip(210, 0.3, 'triangle', 0.12);
+    },
+    tip() {
+      blip(120, 0.2, 'square', 0.12);
+    },
     end(escaped) {
       blip(escaped ? 660 : 110, 0.5, escaped ? 'triangle' : 'sawtooth', 0.14);
     },

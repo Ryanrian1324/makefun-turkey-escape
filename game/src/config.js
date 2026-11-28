@@ -51,6 +51,17 @@ export const KNIFE = { width: 30, height: 46, headGap: 40 };
 export const PUDDLE = { width: 110, height: 18, slowFactor: 0.45 };
 export const CORN = { size: 26, points: 25 };
 
+/** Stage-1 movement mechanics: a second wing-flap mid-air, and a burst dash. */
+export const MOVE = {
+  // Double jump: the second flap is Kitchen-only, resets the fall to jumpVelocity * flapScale.
+  flapScale: 0.82,
+  flapTimer: 0.9, // seconds of air time a flap stays available; landing refills it
+  // Dash: +80% speed for 0.6 s, 3 s cooldown, drawn as a cooldown meter in the HUD.
+  dashBoost: 0.8,
+  dashSeconds: 0.6,
+  dashCooldown: 3,
+};
+
 /** How many world objects can exist at once; the pool is allocated once, at boot. */
 export const POOL_SIZE = 96;
 
@@ -97,6 +108,24 @@ export const THEMES = [
   },
 ];
 
+/** Stage-1 obstacle geometry and timing. The tipped table rocks and falls; the cabinet stairs
+ * climb to a high shelf and back down; the flour basket bursts into a blinding fog. */
+export const TABLE = {
+  width: 150, height: 26, // plank thickness when drawn tilted
+  tiltSeconds: 0.5,       // wobble time from first stand to tipping over
+  fallSeconds: 0.7,       // the plank falls flat to the ground after the wobble
+  standInset: 6,          // forgiving landing: trimmed off each side of the walkable top
+};
+export const STAIRS = {
+  width: 130, height: 150, // total climb: the top platform sits this far above the ground
+  steps: 5,
+  platformWidth: 110,      // walkable top length
+};
+export const FLOUR = {
+  width: 60, height: 54,
+  fogSeconds: 2,           // how long the burst blinds the turkey
+};
+
 export const PALETTE = {
   backdrop: '#1b120d',
   text: '#fff3df',
@@ -119,6 +148,13 @@ export const PALETTE = {
   knifeHandle: '#7a4a26',
   gravy: '#6b3d1f',
   corn: '#f2c94c',
+  table: '#a8712f',
+  tableLeg: '#7a4a26',
+  stair: '#8a5a30',
+  flour: '#fff3df',
+  flourFog: 'rgba(255,243,223,0.94)',
+  meter: '#f2c94c',
+  meterEmpty: 'rgba(255,243,223,0.25)',
   feather: '#e8a33c',
   featherLost: '#5a4636',
   panel: '#402518',

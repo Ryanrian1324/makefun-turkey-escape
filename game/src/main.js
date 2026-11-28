@@ -8,7 +8,7 @@
 // running the loop, paints it twice and sets window.__shotReady for a screenshot.
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_CAUGHT, EVENT_CORN, EVENT_ESCAPED, EVENT_HIT, EVENT_STAGE } from './world.js';
+import { createWorld, EVENT_CAUGHT, EVENT_CORN, EVENT_DASH, EVENT_ESCAPED, EVENT_FLOUR, EVENT_FLAP, EVENT_HIT, EVENT_STAGE, EVENT_TIP } from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
@@ -72,7 +72,7 @@ function runGame() {
     world.reset();
     accumulator = 0;
     screen = SCREEN_PLAY;
-    announce('Running from the farmer. Jump and slide.');
+    announce('Running from the farmer. Jump, slide, dash with D, and in the kitchen flap once more mid-air.');
   }
 
   function endGame(escaped) {
@@ -107,6 +107,10 @@ function runGame() {
     if (events & EVENT_STAGE) sounds.stage();
     if (events & EVENT_CORN) sounds.corn();
     if (events & EVENT_HIT) sounds.hit();
+    if (events & EVENT_FLAP) sounds.flap();
+    if (events & EVENT_DASH) sounds.dash();
+    if (events & EVENT_FLOUR) sounds.flour();
+    if (events & EVENT_TIP) sounds.tip();
     if (events & (EVENT_CAUGHT | EVENT_ESCAPED)) {
       sounds.end(events & EVENT_ESCAPED);
       endGame(Boolean(events & EVENT_ESCAPED));
