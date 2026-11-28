@@ -453,7 +453,7 @@ export function createRenderer(canvas) {
         context.fillStyle = '#26262e';
         context.fillRect(x + item.width * (0.22 + knob * 0.13), top + item.height * 0.18, 2, 6);
       }
-      // Steam from the vents: wispy rising curls over the pot and stovetop.
+      // Steam from the vents: wispy rising curls over the stovetop, drifting with the clock.
       context.strokeStyle = 'rgba(255,255,255,0.28)';
       context.lineWidth = 2;
       for (let vent = 0; vent < 2; vent += 1) {
@@ -463,6 +463,13 @@ export function createRenderer(canvas) {
         context.moveTo(vx, top);
         context.quadraticCurveTo(vx + 7, top - rise * 0.5, vx - 5, top - rise);
         context.stroke();
+        // A second faint wisp beside each vent, offset in phase.
+        context.globalAlpha = 0.6;
+        context.beginPath();
+        context.moveTo(vx + 6, top);
+        context.quadraticCurveTo(vx + 12, top - rise * 0.4, vx + 2, top - rise * 0.8);
+        context.stroke();
+        context.globalAlpha = 1;
       }
     } else if (item.kind === KIND_KNIFE) {
       context.strokeStyle = PALETTE.muted;
